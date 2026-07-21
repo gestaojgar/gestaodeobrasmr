@@ -21,6 +21,9 @@ type ObraPayload = {
   materials?: unknown[];
   bdi?: unknown;
   takeoffs?: unknown[];
+  materialChecks?: unknown[];
+  technicalDocuments?: unknown;
+  engineerCalculations?: unknown[];
 };
 
 const unauthorized = () => Response.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
@@ -91,6 +94,17 @@ export default async (request: Request, context: Context) => {
         ],
       },
       takeoffs: [],
+      materialChecks: [],
+      technicalDocuments: {
+        report: {
+          title: "Laudo Técnico de Engenharia",
+          objective: "Registrar as condições técnicas observadas, os serviços avaliados e as recomendações aplicáveis à obra.",
+          observations: "",
+          photos: [],
+        },
+        memorial: { finishType: "Padrão médio", customText: "" },
+      },
+      engineerCalculations: [],
     };
 
     const [created] = await db

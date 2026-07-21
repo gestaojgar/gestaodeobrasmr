@@ -37,6 +37,48 @@ export interface Task {
   pct: number;
 }
 
+export type MaterialAvailability = 'sim' | 'nao' | 'parcialmente';
+
+export interface MaterialCheck {
+  id: string;
+  completedTaskId: string;
+  nextTaskId: string;
+  nextTaskName: string;
+  availability: MaterialAvailability;
+  answeredAt: string;
+}
+
+export interface TechnicalPhoto {
+  id: string;
+  url: string;
+  caption: string;
+  fileName: string;
+}
+
+export interface TechnicalDocuments {
+  report: {
+    title: string;
+    objective: string;
+    observations: string;
+    photos: TechnicalPhoto[];
+  };
+  memorial: {
+    finishType: string;
+    customText: string;
+  };
+}
+
+export type EngineerCalculationType = 'concreto' | 'alvenaria' | 'reboco' | 'contrapiso';
+
+export interface EngineerCalculation {
+  id: string;
+  type: EngineerCalculationType;
+  measurement: number;
+  wastePct: number;
+  results: Array<{ label: string; value: number; unit: string }>;
+  createdAt: string;
+}
+
 export interface Material {
   id: string;
   category: string;
@@ -72,7 +114,23 @@ export interface ObraData {
   bdi: Bdi;
   meta: ObraMeta;
   takeoffs?: any[];
+  materialChecks?: MaterialCheck[];
+  technicalDocuments?: TechnicalDocuments;
+  engineerCalculations?: EngineerCalculation[];
 }
+
+export const DEFAULT_TECHNICAL_DOCUMENTS: TechnicalDocuments = {
+  report: {
+    title: "Laudo Técnico de Engenharia",
+    objective: "Registrar as condições técnicas observadas, os serviços avaliados e as recomendações aplicáveis à obra.",
+    observations: "",
+    photos: [],
+  },
+  memorial: {
+    finishType: "Padrão médio",
+    customText: "",
+  },
+};
 
 export interface ObraEntry {
   id: string;

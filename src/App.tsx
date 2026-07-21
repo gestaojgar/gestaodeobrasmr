@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  Bdi, ObraMeta, ObraData, ObraEntry, todayISO
+  Bdi, ObraMeta, ObraData, ObraEntry, todayISO, DEFAULT_TECHNICAL_DOCUMENTS
 } from "./types";
 import { ObraSelector } from "./components/ObraSelector";
 import { Workspace } from "./components/Workspace";
@@ -30,7 +30,20 @@ function emptyObraData(meta: ObraMeta): ObraData {
     materials: [],
     bdi: DEFAULT_BDI,
     meta,
-    takeoffs: []
+    takeoffs: [],
+    materialChecks: [],
+    technicalDocuments: DEFAULT_TECHNICAL_DOCUMENTS,
+    engineerCalculations: [],
+  };
+}
+
+function normalizeObraData(data: ObraData): ObraData {
+  return {
+    ...data,
+    takeoffs: data.takeoffs || [],
+    materialChecks: data.materialChecks || [],
+    technicalDocuments: data.technicalDocuments || DEFAULT_TECHNICAL_DOCUMENTS,
+    engineerCalculations: data.engineerCalculations || [],
   };
 }
 
@@ -144,7 +157,7 @@ export default function App() {
     try {
       const detail = await getObraData(user.id, id);
       if (detail) {
-        setData(detail);
+        setData(normalizeObraData(detail));
       } else {
         const fallback = emptyObraData({
           projectName: "Nova Obra",
@@ -198,7 +211,10 @@ export default function App() {
         [],
         [],
         DEFAULT_BDI,
-        []
+        [],
+        [],
+        DEFAULT_TECHNICAL_DOCUMENTS,
+        [],
       );
 
       const list = await getObras(user.id);
@@ -244,7 +260,10 @@ export default function App() {
           data.schedule,
           data.materials,
           data.bdi,
-          data.takeoffs || []
+          data.takeoffs || [],
+          data.materialChecks || [],
+          data.technicalDocuments || DEFAULT_TECHNICAL_DOCUMENTS,
+          data.engineerCalculations || [],
         );
       } catch (err) {
         console.error("Database sync failed:", err);
@@ -266,6 +285,30 @@ export default function App() {
         return { ...d, [field]: nextValue };
       });
     };
+  };
+
+  const saveImmediately = async (nextData: ObraData) => {
+    if (!currentId || !user) return;
+    setData(nextData);
+    setIsSaving(true);
+    try {
+      await saveObraData(
+        user.id,
+        currentId,
+        nextData.meta,
+        nextData.services,
+        nextData.empreitas,
+        nextData.schedule,
+        nextData.materials,
+        nextData.bdi,
+        nextData.takeoffs || [],
+        nextData.materialChecks || [],
+        nextData.technicalDocuments || DEFAULT_TECHNICAL_DOCUMENTS,
+        nextData.engineerCalculations || [],
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -437,15 +480,19 @@ export default function App() {
       )}
 
       {view === "workspace" && data && (
-        <Workspace
-          data={data}
+          <Workspace
+            obraId={currentId}
+            data={data}
           setServices={updateField("services")}
           setEmpreitas={updateField("empreitas")}
           setSchedule={updateField("schedule")}
           setMeta={updateField("meta")}
           setBdi={updateField("bdi")}
-          setMaterials={updateField("materials")}
-          onBack={backToSelector}
+            setMaterials={updateField("materials")}
+            setTechnicalDocuments={updateField("technicalDocuments")}
+            setEngineerCalculations={updateField("engineerCalculations")}
+            onImmediateSave={saveImmediately}
+            onBack={backToSelector}
           isSynced={true}
         />
       )}
