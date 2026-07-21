@@ -84,7 +84,7 @@ export async function logoutUser() {
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body) headers.set("Content-Type", "application/json");
+  if (typeof init?.body === "string") headers.set("Content-Type", "application/json");
 
   const response = await fetch(path, {
     ...init,
@@ -136,9 +136,32 @@ export async function saveObraData(
   materials: any[],
   bdi: any,
   takeoffs: any[],
+  materialChecks: any[] = [],
+  technicalDocuments?: any,
+  engineerCalculations: any[] = [],
 ) {
   await api<void>(`/api/obras/${encodeURIComponent(id)}`, {
     method: "PUT",
-    body: JSON.stringify({ meta, services, empreitas, schedule, materials, bdi, takeoffs: takeoffs || [] }),
+    body: JSON.stringify({
+      meta,
+      services,
+      empreitas,
+      schedule,
+      materials,
+      bdi,
+      takeoffs: takeoffs || [],
+      materialChecks,
+      technicalDocuments,
+      engineerCalculations,
+    }),
   });
+}
+
+export async function uploadTechnicalPhoto(obraId: string, file: File) {
+  const body = new FormData();
+  body.set("file", file);
+  return api<{ id: string; url: string; fileName: string }>(
+    `/api/obras/${encodeURIComponent(obraId)}/documentos/fotos`,
+    { method: "POST", body },
+  );
 }

@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard, ListChecks, HardHat, CalendarClock, Calculator, Package, ArrowLeft, Cloud,
-  FileText, AlertTriangle, Bell, CheckCircle2, Info
+  FileText, AlertTriangle, ClipboardCheck
 } from "lucide-react";
-import { ObraData, calcCPM, Service, Empreita, Task, ObraMeta, Bdi, Material } from "../types";
+import {
+  Bdi, Empreita, EngineerCalculation, Material, MaterialAvailability, ObraData, ObraMeta, Service,
+  Task, TechnicalDocuments, calcCPM, uid,
+} from "../types";
 import { Dashboard } from "./Dashboard";
 import { ServicesTab } from "./ServicesTab";
 import { EmpreitasTab } from "./EmpreitasTab";
@@ -17,6 +20,8 @@ import { BdiTab } from "./BdiTab";
 import { MaterialsTab } from "./MaterialsTab";
 import { TakeoffTab } from "./TakeoffTab";
 import { ReportTab } from "./ReportTab";
+import { MaterialVerificationModal } from "./MaterialVerificationModal";
+import { TechnicalDocumentationTab } from "./TechnicalDocumentationTab";
 
 const TABS = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -26,10 +31,12 @@ const TABS = [
   { id: "bdi", label: "BDI", icon: Calculator },
   { id: "materiais", label: "Materiais", icon: Package },
   { id: "takeoff", label: "Levantamento de Materiais", icon: Calculator },
+  { id: "technical", label: "Documentação Técnica", icon: ClipboardCheck },
   { id: "reports", label: "Relatórios", icon: FileText },
 ];
 
 interface WorkspaceProps {
+  obraId: string;
   data: ObraData;
   setServices: React.Dispatch<React.SetStateAction<Service[]>>;
   setEmpreitas: React.Dispatch<React.SetStateAction<Empreita[]>>;
@@ -37,11 +44,15 @@ interface WorkspaceProps {
   setMeta: React.Dispatch<React.SetStateAction<ObraMeta>>;
   setBdi: React.Dispatch<React.SetStateAction<Bdi>>;
   setMaterials: React.Dispatch<React.SetStateAction<Material[]>>;
+  setTechnicalDocuments: React.Dispatch<React.SetStateAction<TechnicalDocuments | undefined>>;
+  setEngineerCalculations: React.Dispatch<React.SetStateAction<EngineerCalculation[] | undefined>>;
+  onImmediateSave: (data: ObraData) => Promise<void>;
   onBack: () => void;
   isSynced?: boolean;
 }
 
 export function Workspace({
+  obraId,
   data,
   setServices,
   setEmpreitas,
@@ -49,10 +60,15 @@ export function Workspace({
   setMeta,
   setBdi,
   setMaterials,
+  setTechnicalDocuments,
+  setEngineerCalculations,
+  onImmediateSave,
   onBack,
   isSynced
 }: WorkspaceProps) {
   const [tab, setTab] = useState("dashboard");
+  const [pendingMaterialCheck, setPendingMaterialCheck] = useState<{ completedTaskId: string; nextTaskId: string; nextTaskName: string } | null>(null);
+  const previousProgress = useRef<Record<string, number> | null>(null);
 
   const cpmResult = useMemo(() => calcCPM(data.schedule, data.meta.projectStart), [data.schedule, data.meta.projectStart]);
 
@@ -60,6 +76,35 @@ export function Workspace({
     () => Array.from(new Set(data.services.map((s) => s.category).filter(Boolean))),
     [data.services]
   );
+
+  useEffect(() => {
+    const currentProgress = Object.fromEntries(data.schedule.map((task) => [task.id, task.pct]));
+    if (previousProgress.current) {
+      const completed = data.schedule.find((task) => (previousProgress.current?.[task.id] ?? task.pct) < 100 && task.pct >= 100);
+      if (completed && !(data.materialChecks || []).some((check) => check.completedTaskId === completed.id)) {
+        const directSuccessors = cpmResult.tasks.filter((task) => task.pct < 100 && task.predecessors.includes(completed.id));
+        const nextTask = (directSuccessors.length ? directSuccessors : cpmResult.tasks.filter((task) => task.pct < 100 && task.es >= (cpmResult.tasks.find((item) => item.id === completed.id)?.ef || 0)))
+          .sort((a, b) => a.es - b.es)[0];
+        if (nextTask) setPendingMaterialCheck({ completedTaskId: completed.id, nextTaskId: nextTask.id, nextTaskName: nextTask.name });
+      }
+    }
+    previousProgress.current = currentProgress;
+  }, [data.schedule, data.materialChecks, cpmResult.tasks]);
+
+  const saveMaterialCheck = async (availability: MaterialAvailability) => {
+    if (!pendingMaterialCheck) return;
+    const nextData: ObraData = {
+      ...data,
+      materialChecks: [...(data.materialChecks || []), {
+        id: uid(),
+        ...pendingMaterialCheck,
+        availability,
+        answeredAt: new Date().toISOString(),
+      }],
+    };
+    await onImmediateSave(nextData);
+    setPendingMaterialCheck(null);
+  };
 
   // Generate dynamic 3-day alerts before tasks start to verify material availability
   const alerts = useMemo(() => {
@@ -218,12 +263,25 @@ export function Workspace({
             setMaterials={setMaterials} 
           />
         )}
+        {tab === "technical" && (
+          <TechnicalDocumentationTab
+            obraId={obraId}
+            meta={data.meta}
+            documents={data.technicalDocuments!}
+            setDocuments={setTechnicalDocuments}
+            calculations={data.engineerCalculations || []}
+            setCalculations={setEngineerCalculations}
+          />
+        )}
         {tab === "reports" && (
           <ReportTab 
             data={data} 
           />
         )}
       </main>
+      {pendingMaterialCheck && (
+        <MaterialVerificationModal nextTaskName={pendingMaterialCheck.nextTaskName} onSave={saveMaterialCheck} />
+      )}
     </>
   );
 }

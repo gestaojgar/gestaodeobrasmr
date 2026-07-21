@@ -5,7 +5,8 @@
 
 import React, { useMemo } from "react";
 import {
-  Building2, Percent, Wallet, Calculator, Package, CheckCircle2, AlertTriangle, Clock, TriangleAlert
+  Building2, Percent, Wallet, Calculator, Package, CheckCircle2, AlertTriangle, Clock,
+  TriangleAlert, Route, ArrowRight, TrendingUp
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -123,6 +124,31 @@ export function Dashboard({ services, empreitas, cpmResult, meta, bdi, materials
     return { critAtrasadas, gargalos };
   }, [cpmResult]);
 
+  const criticalInsights = useMemo(() => {
+    const taskById = Object.fromEntries(cpmResult.tasks.map((task) => [task.id, task]));
+    return cpmResult.tasks
+      .filter((task) => task.pct < 100)
+      .sort((a, b) => a.slack - b.slack || a.es - b.es)
+      .slice(0, 4)
+      .map((task) => {
+        const impacted = cpmResult.tasks.filter((candidate) => candidate.predecessors.includes(task.id));
+        const name = task.name.toLowerCase();
+        let suggestion = "Confirme equipe, insumos e liberação da frente antes da data planejada.";
+        if (name.includes("concret")) suggestion = "Antecipe cimento, agregados, armação e janela da concreteira.";
+        else if (name.includes("alven")) suggestion = "Garanta blocos, argamassa e conferência das instalações embutidas.";
+        else if (name.includes("fund")) suggestion = "Valide escavação, aço, formas e condições climáticas da execução.";
+        else if (name.includes("pint")) suggestion = "Libere amostras, tintas e correções de base antes de mobilizar a equipe.";
+        return { task, impacted: impacted.map((item) => taskById[item.id]?.name).filter(Boolean), suggestion };
+      });
+  }, [cpmResult.tasks]);
+
+  const activeContracts = useMemo(() => empreitas.map((empreita) => {
+    const total = empreita.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+    const measured = empreita.items.reduce((sum, item) => sum + item.qty * item.price * item.pct / 100, 0);
+    const physical = total > 0 ? measured / total * 100 : 0;
+    return { ...empreita, total, measured, physical, balance: measured - (Number(empreita.advance) || 0) };
+  }).filter((empreita) => empreita.physical < 100 || empreita.balance !== 0), [empreitas]);
+
   return (
     <div className="tab-content">
       <div className="section-title-row">
@@ -174,6 +200,21 @@ export function Dashboard({ services, empreitas, cpmResult, meta, bdi, materials
             </ResponsiveContainer>
           </div>
         </div>
+      </div>
+
+      <div className="management-grid">
+        <section className="panel critical-path-panel">
+          <div className="panel-heading-row">
+            <div><span className="eyebrow">Previsão orientada por dependências</span><h3 className="panel-title">Análise do Caminho Crítico</h3></div>
+            <Route size={22} />
+          </div>
+          {criticalInsights.length === 0 ? <div className="empty-ok"><CheckCircle2 size={16} /> Inclua atividades no cronograma para ativar a análise.</div> : <div className="critical-insight-list">{criticalInsights.map(({ task, impacted, suggestion }, index) => <article className="critical-insight" key={task.id}><div className="critical-rank">0{index + 1}</div><div><div className="critical-insight-title"><strong>{task.name}</strong><span>{task.slack} dia(s) de folga</span></div><p>{impacted.length ? <>Se esta atividade atrasar, <strong>{impacted.join(", ")}</strong> será impactada.</> : <>Esta atividade influencia diretamente a data final planejada.</>}</p><div className="critical-tip"><TrendingUp size={14} /><span><strong>Sugestão:</strong> {suggestion}</span></div></div></article>)}</div>}
+        </section>
+
+        <section className="panel contracts-panel">
+          <div className="panel-heading-row"><div><span className="eyebrow">Produção contratada</span><h3 className="panel-title">Empreitas ativas</h3></div><span className="contract-count">{activeContracts.length}</span></div>
+          {activeContracts.length === 0 ? <div className="muted small">Nenhuma empreita ativa cadastrada.</div> : <div className="contract-status-list">{activeContracts.slice(0, 5).map((contract) => <article key={contract.id} className="contract-status"><div><strong>{contract.name}</strong><span>{fmtBRL(contract.measured)} medidos de {fmtBRL(contract.total)}</span></div><div className="contract-progress"><ProgressRuler value={contract.physical} color={contract.balance < 0 ? "var(--red)" : "var(--green)"} height={8} /><span>{fmtPct(contract.physical)}</span></div><div className="contract-balance"><span>Saldo medido</span><strong className={contract.balance < 0 ? "negative" : ""}>{fmtBRL(contract.balance)}</strong><ArrowRight size={14} /></div></article>)}</div>}
+        </section>
       </div>
 
       <div className="panel">
